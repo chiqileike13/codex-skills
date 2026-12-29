@@ -13,13 +13,13 @@ $build = "D:/codex/git/build"
 & $py -B -X utf8 "$build/ego-lite-check/retail.py" .\targets.json
 ~~~
 
-已有 [三站商品批次](http://127.0.0.1:15693/#product) 或 retail.py 结果可直接传批次号。需要评论和买家媒体时，对本次合格商品中的墨西哥与巴西链接执行一次 job.py。以下示例按 retail.py 的输出目录生成输入，已有评价批次就跳过这步。保留原有 [采集说明](../../local-workflow-optimizer/references/live-cases.md)。
+已有 [三站商品批次](http://127.0.0.1:15693/#product) 或 retail.py 结果可直接传批次号。需要评论和买家媒体时，对本次合格商品中的美国 Amazon、墨西哥与巴西美客多链接执行一次 job.py。以下示例按 retail.py 的输出目录生成输入，已有评价批次就跳过这步。保留原有 [采集说明](../../local-workflow-optimizer/references/live-cases.md)。
 
 ~~~powershell
 $productBatch = '替换为实际的ego-批次号'
 $data = "$HOME/.codex/live-product-data"
 $items = Get-Content "$data/$productBatch/products.json" -Raw -Encoding utf8 | ConvertFrom-Json
-$urls = @($items | Where-Object site_id -In 'MLM','MLB' | ForEach-Object permalink)
+$urls = @($items | Where-Object site_id -In 'US','MLM','MLB' | ForEach-Object permalink)
 if ($urls.Count) {
     $inputFile = Join-Path $env:TEMP ("meli-" + [guid]::NewGuid() + ".json")
     ConvertTo-Json -InputObject $urls | Set-Content $inputFile -Encoding utf8
@@ -38,6 +38,14 @@ if ($urls.Count) {
 - 结果在 `~/.codex/workflow-bench/flow-unified/handoffs/商品批次/评价批次或facts/drafts.json`。跳过项见 skipped。每款包含商品和币种、去重主题、卖点来源、候选口播、低星复核项和可选素材。只回传摘要。分值是脚本规则优先级，不代表成交效果。批采不含完整图库和详情，草稿可能比成片流程少卖点。
 - 正文按规范化文本去重，R 编号只在本次单款分析内有效。用 review_ids 回查原评价库。共享组的贴合好评不自动写入批量口播。星级不代替正文，缺失正文不等于零评价。candidate_media 的文件路径相对评价批次目录，使用前再核准授权、款式和实际画面。原评论和个人信息不进公开仓库。
 - `flow.py` 返回 0 表示技术检查完成，1 表示校验或运行失败，2 表示有未入库项、媒体失败、缺失语种或命令参数错误。即使返回 0 也要看 flagged、review、正文覆盖及素材授权。原采集器的退出码与 verified、cleanup 一起核对。
+
+## Amazon US 买家正文、照片和视频
+
+安装 amazon/extend.py 的适配后，可从 [流序评论质检](http://127.0.0.1:15693/#review) 或 [买家评价](http://127.0.0.1:15687/) 进入。提交 www.amazon.com/dp/ 后跟十位 ASIN 的 HTTPS 商品链接。登录或验证由本人在 Ego Lite 完成，未授权不得取凭据。已交接的页面不自动关闭，检查批次 check-tabs.txt 中的任务空间，完成后只补缺项。未读到正文不代表没有评价。TikTok Shop 尚未接入。
+
+采集商品页顶部评价和买家媒体轮播，最多尝试 10 个缺正文的媒体弹窗，按原生评价 ID 绑定。样本可能跨变体，不代表全部评价。商品主图、商家视频、星级摘要、AI 总结均不计入。视频只接受同一评价下有页面时长的公开完整点播，逐段下载、核对时长、音视频解码和 SHA256。略过可选字幕轨，受保护或分离音轨的流不处理。失败记在 media_links 中，不能用封面代替。
+
+下载 reviews.zip 或读本机 ~/.codex/live-product-data/reviews/评价批次。reviews.csv 保留正文，membership.csv 对应来源，media_links.csv 对应照片与视频，数据库为 reviews.duckdb。检查 verified、failed、cleanup、各商品 cards 与 texts，以实际回读为准。素材只用于内部选材，商用前核实权利与变体。
 
 ## 一款商品的实图配音
 
