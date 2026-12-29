@@ -23,6 +23,10 @@ def change(s, old, new):
 
 
 def assets(s):
+    s = change(s, "        raw=get(c,s,400000).decode()", """        raw=get(c,s,400000).decode()
+        if urlsplit(s).netloc=='m.media-amazon.com':
+            raw='\\n'.join(line for line in raw.splitlines()
+                          if not line.startswith('#EXT-X-MEDIA:TYPE=SUBTITLES,'))""")
     s = change(s, "    p=urlsplit(u)", r"""    p=urlsplit(u)
     if (p.scheme=='https' and p.netloc=='m.media-amazon.com' and not p.query and not p.fragment
         and '..' not in p.path and re.fullmatch(r'/images/(?:I/|W/[^/]+/images/I/|S/vse-vms-transcoding-artifact-us-[a-z]+-\d-prod/)[a-zA-Z0-9_+./-]+\.(?:jpg|jpeg|png|webp|m3u8|ts)',p.path,re.I)):
@@ -36,6 +40,9 @@ def assets(s):
                     jobs[u]=('full',u,x['duration'][u])
                     continue
                 jobs[u]=""")
+    s = change(s, "abs(expected-dur)>0.7",
+               "abs(expected-dur)>(1.05 if clock else 0.7) or (clock and abs(clock[0]-dur)>1.05)")
+    s = change(s, "path,'-map','0:v:0','-f','null'", "path,'-map','0:v:0','-map','0:a?','-f','null'")
     return change(s, "if not r.get('ok') and asset[0]=='full':",
                   "if not r.get('ok') and asset[0]=='full' and len(asset)==2:")
 
