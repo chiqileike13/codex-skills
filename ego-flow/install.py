@@ -12,7 +12,6 @@ HERE = Path(__file__).resolve().parent
 SKILLS = Path.home() / ".codex/skills"
 BENCH = Path.home() / ".codex/workflow-bench/flow-unified"
 ENGINE = Path("D:/codex/git/build/flow-unified/chain.py")
-ENTRY = SKILLS / "video-commerce"
 BACKUPS = BENCH / "skill-backups"
 START, END = "<!-- ego-flow:begin -->", "<!-- ego-flow:end -->"
 
@@ -102,7 +101,7 @@ def rollback(folder):
     edits = {}
     for i, row in enumerate(json.loads((folder/"manifest.json").read_text("utf-8"))):
         p = Path(row["path"]).resolve()
-        if p != ENGINE.resolve() and not p.is_relative_to(SKILLS.resolve()):
+        if p not in {ENGINE.resolve(), (BENCH/"photo-choices.json").resolve()} and not p.is_relative_to(SKILLS.resolve()):
             raise ValueError("备份路径异常")
         data = current(p)
         if (sha256(data).hexdigest() if data is not None else None) != row["sha"]:

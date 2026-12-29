@@ -159,13 +159,35 @@ def draft_one(p, group):
                 review="跨变体评价仅供人工核对。脚本为候选，未确认用图或发布授权。")
 
 
-def draft(batch, rid):
-    require(re.fullmatch(r"ego-[0-9a-f]{12,32}", batch), "请输入 retail.py 返回的批次号")
+def product_batch(batch):
+    if re.fullmatch("[0-9a-f]{24}", batch):
+        run = BENCH/"runs"/batch
+        state = read(run, "state.json")
+        nodes = state["nodes"]
+        require(state["flow"] == "product" and not state["busy"] and len(nodes) == 4,
+                "请提供已完成的流序商品批次")
+        folders = []
+        for n in nodes:
+            require(n["status"] in ("review", "done"), "商品批次含未完成节点")
+            folder = child(run, n["version"])
+            require(n["files"] and all(digest(child(folder, f["name"])) == f["sha"]
+                                       for f in n["files"]), "商品节点文件已变化")
+            folders.append(folder)
+        items = products(folders[3])
+        skipped = read(folders[2], "issues.json")
+        require(len(items)+len(skipped) == len(read(folders[0], "links.json")), "商品数量不符")
+        return items, skipped
+    require(re.fullmatch(r"ego-[0-9a-f]{12,32}", batch), "请输入三站商品批次号")
     folder = DATA/batch
     info = read(folder, "result.json")
     require(info["verified"] is True and info["run"] == batch, "非已验证商品批次")
     items = products(folder)
     require(len(items) + len(info["skipped"]) == info["total"], "未入库项数量不符")
+    return items, info["skipped"]
+
+
+def draft(batch, rid):
+    items, skipped = product_batch(batch)
     groups, failed = {}, 0
     if rid:
         require(re.fullmatch("[0-9a-f]{32}", rid), "评价批次号错误")
@@ -173,8 +195,8 @@ def draft(batch, rid):
     drafts = [draft_one(p, groups.get(p["permalink"])) for p in items]
     path = BENCH/"handoffs"/batch/(rid or "facts")/"drafts.json"
     changed = save(path, dict(mode="离线回读，非实时查询", products=batch, reviews=rid,
-                              skipped=info["skipped"], failed_media=failed, drafts=drafts))
-    return dict(path=str(path), changed=changed, skipped=len(info["skipped"]), failed_media=failed,
+                              skipped=skipped, failed_media=failed, drafts=drafts))
+    return dict(path=str(path), changed=changed, skipped=len(skipped), failed_media=failed,
                 items=[dict(id=d["product"]["id"], cards=d["analysis"]["cards"],
                             texts=d["analysis"]["count"], flagged=d["claims"]["flagged_reviews"],
                             languages=d["copy"]["languages"], shots=len(d["copy"]["shots"])) for d in drafts])
