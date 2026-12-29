@@ -2,10 +2,13 @@
 import unittest
 from pathlib import Path
 import sys
+import tempfile
+from unittest.mock import patch
 
 sys.path.append(str(Path("D:/codex/git/build/flow-unified")))
 import chain
 import flow
+import install
 
 
 class Cases(unittest.TestCase):
@@ -51,3 +54,68 @@ class Cases(unittest.TestCase):
         with self.assertRaises(ValueError):
             chain.selected_photo(p, "stand", {"stand": "3"*64})
         self.assertIsNone(chain.selected_photo(p, "stand", {}))
+
+    def test_pair_scopes(self):
+        p = dict(self.p, catalog_product_id="MLB123", observed="2026-01-01T10:00:00Z")
+        r = dict(site="MLB", source=p["permalink"], product="MLB123",
+                 observed="2026-01-01T10:01:00Z", group_id="different")
+        flow.validate_pair(p, r)
+        for change in (dict(source="wrong"), dict(site="MLM"), dict(product="demo"),
+                       dict(observed="2025-12-31T10:00:00Z"), dict(observed="2026-01-01T09:00:00Z")):
+            with self.assertRaises(ValueError):
+                flow.validate_pair(p, dict(r, **change))
+
+    def test_shared_reviews_are_not_variant_claims(self):
+        group = dict(cards={"r":dict(body="Perfect fit", stars="1")}, assets={},
+                     source=dict(observed="2026-01-01T10:01:00Z"))
+        d = flow.draft_one(self.p, group)
+        self.assertEqual(d["check_low_stars"], ["r"])
+        self.assertNotIn("fit", [x["claim"] for x in d["copy"]["shots"]])
+        self.assertEqual(d["analysis"]["rows"][0]["review_ids"], ["r"])
+        self.assertIsNone(flow.draft_one(self.p, None)["analysis"]["observed"])
+
+    def test_rerun(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"test.json"
+            self.assertTrue(flow.save(path, {"items":[1]}))
+            self.assertFalse(flow.save(path, {"items":[1]}))
+            path.write_bytes(b"interrupted")
+            self.assertTrue(flow.save(path, {"items":[1]}))
+            with self.assertRaises(ValueError):
+                flow.save(path, {"value": float("nan")})
+            self.assertEqual(chain.read(path.parent, path.name), {"items":[1]})
+
+    def test_bad_ids(self):
+        for key in ("", "../", "not-a-job"):
+            with self.assertRaises(ValueError):
+                flow.draft(key, None)
+            with self.assertRaises(ValueError):
+                flow.audit(key)
+
+    def test_partial_install_rollback(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            name = root/"SKILL.md"
+            source = b"---\nname: demo\n---\n# Demo\n## Old\nkeep me\n"
+            name.write_bytes(source)
+            out = install.integrate(source, "## Test")
+            self.assertIn(b"keep me", out)
+            self.assertEqual(out, install.integrate(out, "## Test"))
+            bad = root/"block"
+            bad.write_bytes(b"occupied")
+            with self.assertRaises(OSError):
+                install.apply({name:out, bad/"new":b"x"}, root)
+            self.assertEqual(name.read_bytes(), source)
+
+    def test_backup_restore(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            md, new = root/"SKILL.md", root/"flow.py"
+            md.write_bytes(b"prior")
+            with patch.object(install, "BACKUPS", root), patch.object(install, "SKILLS", root):
+                point = install.apply({md:b"new",new:b"x"},root)
+                self.assertEqual(install.apply({md:b"new",new:b"x"},root)["changed"],0)
+                with patch.object(install, "apply", side_effect=lambda edits, fn=install.apply:fn(edits,root)):
+                    install.rollback(Path(point["backup"]))
+                self.assertEqual(md.read_bytes(), b"prior")
+                self.assertFalse(new.exists())
