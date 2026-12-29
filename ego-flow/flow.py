@@ -76,7 +76,7 @@ def products(folder):
 
 
 def validate_pair(p, item):
-    require(p["site_id"] in ("MLM","MLB") and item["site"] == p["site_id"]
+    require(p["site_id"] in ("US","MLM","MLB") and item["site"] == p["site_id"]
             and item["source"] == p["permalink"], "评价来源不匹配")
     expected = p.get("catalog_product_id") or p.get("user_product_id") or p["id"]
     require(expected == item["product"], "目录、用户商品或刊登号不匹配")
@@ -107,7 +107,9 @@ def reviews(folder, items):
         src, uid = group["source"], rel["review"]
         card = idx[uid]
         require(src["product"] == rel["product"] and src["site"] == card["site"]
-                and src["group_id"] == card["group_id"] and uid not in group["cards"],
+                and (src["group_id"] == card["group_id"] or
+                     (src["site"] == "US" and re.fullmatch(r"R[A-Z0-9]{8,22}", uid)))
+                and uid not in group["cards"],
                 "评价归属不一致")
         group["cards"][uid] = card
     require(set(idx) == {k for g in mapped.values() for k in g["cards"]}, "存在未关联的评价")

@@ -115,7 +115,10 @@ def rollback(folder):
     edits = {}
     for i, row in enumerate(json.loads((folder/"manifest.json").read_text("utf-8"))):
         p = Path(row["path"]).resolve()
-        if p not in {ENGINE.resolve(), (BENCH/"photo-choices.json").resolve()} and not p.is_relative_to(SKILLS.resolve()):
+        allowed = {ENGINE.resolve(), (BENCH/"photo-choices.json").resolve(), ENGINE.with_name("studio.js").resolve()}
+        allowed.update((ENGINE.parent.parent/"ego-reviews"/name).resolve() for name in
+                       ("reviews.mjs","job.py","assets.py","panel.html","capture.py"))
+        if p not in allowed and not p.is_relative_to(SKILLS.resolve()):
             raise ValueError("备份路径异常")
         data = current(p)
         if (sha256(data).hexdigest() if data is not None else None) != row["sha"]:
