@@ -10,6 +10,25 @@ CHANGES = [
     ("x=x.replace('sem defeitos','').replace('sem defeito','')",
      r"""x=re.sub(r'\b(?:sem defeitos?|mejor no pudo ser)\b','',x)"""),
     ("if good and not any(", "if case and good and not any("),
+    ("if case and ('funcao suporte' in desc or 'funcion de soporte' in desc or 'built-in stand' in desc):",
+     r"""support=re.search(r'\b(funcao suporte|funcion de soporte|built-in stand|el soporte ajustable te permite colocar)\b',desc)
+    excluded=re.search(r'\b(sem|sin|no|nao|without|not)\b[^.!?\n]{0,35}\b(stand|suporte|soporte)\b',desc)
+    if case and support and not excluded:"""),
+    ("def board(p,s,out,lang):",
+     """def selected_photo(p,focus,choices):
+    if focus not in choices:return None
+    sha=choices[focus]
+    require(sha in p['image_sha256'],'候选图不在本次商品图库，请重新核对选图。')
+    return p['images'][p['image_sha256'].index(sha)]
+
+def board(p,s,out,lang):"""),
+    ("    parts=[x[lang]['text'] for x in s['shots']]",
+     """    plan=Path.home()/'.codex/workflow-bench/flow-unified/photo-choices.json'
+    choices=read(plan.parent,plan.name).get(p['id'],{}).get(p.get('variant',''),{}) if plan.is_file() else {}
+    parts=[x[lang]['text'] for x in s['shots']]"""),
+    ("        f,role=pick(p,x['focus'],idx,used)",
+     """        chosen=selected_photo(p,x['focus'],choices)
+        f,role=(chosen,'plain') if chosen else pick(p,x['focus'],idx,used)"""),
     ("if case and not claims:add('case'",
      "if case and not any(c['key'] in {'stand','clear','kit','blue','fold','a9'} for c in claims):add('case'"),
     ("if 'kit' in keys:\n        line('kit','贴膜和笔也有'",
