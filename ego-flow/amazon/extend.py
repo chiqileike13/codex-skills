@@ -55,14 +55,22 @@ def reader(s):
   await p.evaluate(()=>document.querySelector('#customerReviews,#customer-reviews_feature_div')?.scrollIntoView())
   await wait(p,()=>document.querySelector('[data-hook=mobley-review-content],[data-hook=review-body]')||
       /sign in to see customer reviews/i.test(document.querySelector('#customerReviews')?.innerText||''),20000)
-  return {...head,...await p.evaluate(amazonReviews,u.key)}
+  const result=await p.evaluate(amazonReviews,u.key)
+  if(!result.block&&result.data.length){
+    try{await amazonMediaText(p,result)}catch(e){
+      if(/control|handoff|permission/i.test(String(e)))throw e
+      result.note='媒体弹窗未完成'
+    }
+    if(result.data.some(x=>!x.body))result.reason='部分评价仅有媒体，未填充缺失正文'
+  }
+  return {...head,...result}
  }
 """
     marker = "// Amazon US customer reviews only."
     s = s[:a]+branch+s[b:]
     if marker in s:
         s = s[:s.index(marker)]
-    return s.rstrip()+"\n\n"+(HERE/"reader.js").read_text("utf8").rstrip()+"\n"
+    return s.rstrip()+"\n\n"+(HERE/"reader.js").read_text("utf8").rstrip()+"\n"+(HERE/"modal.js").read_text("utf8").rstrip()+"\n"
 
 
 def job(s):
