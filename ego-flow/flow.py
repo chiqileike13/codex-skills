@@ -40,9 +40,8 @@ def save(path, obj):
     return True
 
 
-def rows(db, table):
-    # Table names are fixed by the caller.
-    result = db.execute("select * from " + table)
+def rows(db, query):
+    result = db.execute(query)
     cols = [c[0] for c in result.description]
     return [dict(zip(cols, r)) for r in result.fetchall()]
 
@@ -58,7 +57,7 @@ def products(folder):
     items = read(folder, "products.json")
     require(items, "本批没有已验商品")
     with duckdb.connect(str(folder/"cases.duckdb"), read_only=True) as db:
-        saved = rows(db, "products")
+        saved = rows(db, "select * replace (epoch_ms(observed) as observed) from products")
     index = {r["permalink"]: r for r in saved}
     require(len(saved) == len(items) == len(index), "商品数量不一致")
     seen = set()
@@ -70,7 +69,7 @@ def products(folder):
                 "商品币种、价格、标题或规格缺失")
         r = index.get(p["permalink"])
         require(r and (site, key) not in seen and all(r.get(k) == v for k, v in p.items()
-                if k != "observed") and timestamp(p["observed"]) == r["observed"],
+                if k != "observed") and round(timestamp(p["observed"]).timestamp()*1000) == r["observed"],
                 "商品与 DuckDB 不一致或刊登重复")
         seen.add((site, key))
     return items
@@ -90,7 +89,7 @@ def reviews(folder, items):
     info = read(folder, "result.json")
     require(info["verified"] is True, "评价批次未通过回读")
     with duckdb.connect(str(folder/"reviews.duckdb"), read_only=True) as db:
-        sources, cards, membership, links = [rows(db, t) for t in
+        sources, cards, membership, links = [rows(db, "select * from " + t) for t in
                                             ("products","reviews","membership","media_links")]
     idx = {c["review"]: c for c in cards}
     require(len(idx) == len(cards) == info["cards"] and
