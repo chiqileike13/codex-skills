@@ -94,3 +94,53 @@ def runtime():
             raise ValueError("不能重复部署 "+file)
         result[p] = value.encode()
     return result
+
+def documents():
+    f = ROOT.parent/"flow-unified/studio.js"
+    s = f.read_text("utf8")
+    s = change(s, "['获取买家评价',15687]", "['Amazon 美国站与美客多买家评价',15687]")
+    s = change(s, "['买家评价采集',15687]", "['Amazon / 美客多评价与实拍',15687]")
+    s = change(s, "links:[],tools:['商品资料与原图'", "links:[['买家评价与实拍',15687]],tools:['商品资料与原图'")
+    panel = ROOT/"panel.html"
+    html = change(panel.read_text("utf8"), "美客多墨西哥与巴西 · 每行一条",
+                  "Amazon 美国站及美客多墨西哥、巴西站 · 每行一条")
+    html = change(html, "粘贴商品链接，不需要登录信息", "粘贴商品详情链接，Amazon 请先在 Ego Lite 登录")
+    html = change(html, '<textarea id="links"', '<p>Amazon 读取商品页顶部买家评价和买家媒体。仅有媒体的卡片不计入正文。若提示登录或验证，请在 Ego Lite 完成后只重试缺项。TikTok Shop 尚未接入。</p>\n<textarea id="links"')
+
+    return {f:s.encode(), panel:html.encode()}
+
+def skills():
+    edits={}
+    guide=SKILLS/"local-workflow-optimizer/references/live-cases.md"
+    text=change(guide.read_text("utf8"),"仅限已验证的美客多墨西哥和巴西公开页。",
+                "支持 Amazon 美国站和美客多墨西哥、巴西站。Amazon 使用 Ego Lite 已登录页面的顶部评价和买家轮播，详见 ../../video-commerce/references/FLOW.md。")
+    edits[guide]=text.encode()
+    for skill,phrase in [
+        ("local-workflow-optimizer","支持 Amazon 美国站买家正文、图片与完整视频批采。"),
+        ("video-commerce","支持 Amazon US 商品评价、买家图及视频采集。"),
+        ("video-benchmark-kit","支持按 Amazon 买家评价 ID 查找图和视频。")
+    ]:
+        path=SKILLS/skill/"SKILL.md"
+        text=path.read_text("utf8")
+        desc=install.TRIGGERS[skill]
+        text=change(text,desc,desc+phrase)
+        edits[path]=text.encode()
+    return edits
+
+
+def plan():
+    edits=runtime()|documents()|skills()
+    for name,sub in [('flow.py','scripts'),('FLOW.md','references')]:
+        edits[SKILLS/'video-commerce'/sub/name]=(HERE.parent/name).read_bytes()
+    return edits
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply",action="store_true")
+    args=parser.parse_args()
+    edits=plan()
+    if args.apply:
+        print(install.apply(edits))
+    else:
+        print([str(p) for p,data in edits.items() if install.current(p)!=data])
