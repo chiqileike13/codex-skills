@@ -46,6 +46,10 @@ def assets(s):
 
 
 def reader(s):
+    s = change(s,"const task=await createTaskSpace(space)",
+               "const task=typeof resumeReview!=='undefined'&&resumeReview?await takeOverTaskSpace(space):await createTaskSpace(space)")
+    s = change(s," await p.goto(u.url,{waitUntil:'commit',timeout:30000})",
+               " if(typeof resumeReview==='undefined'||!resumeReview)await p.goto(u.url,{waitUntil:'commit',timeout:30000})")
     a = s.index(" if(u.site==='US'){")
     b = s.index(" await wait(p,()=>document.querySelector('article.ui-review", a)
     branch = """ if(u.site==='US'){
@@ -85,6 +89,13 @@ def job(s):
 
 
 def capture(s):
+    s=change(s,"    js=folder/'run.mjs'", """    resume=os.environ.get('EGO_REVIEW_RESUME_SPACE','')
+    if resume:
+        if len(targets)!=1 or targets[0]['site']!='US' or not re.fullmatch('reviews-[0-9a-f]{12}',resume):
+            raise ValueError('请核对交接空间与商品')
+        space=resume
+    js=folder/'run.mjs'""")
+    s=change(s,"js.write_text('const space='", "js.write_text('const resumeReview='+json.dumps(bool(resume))+';const space='")
     s = change(s,"    found={}","    found={}; handed=False")
     s = change(s,"60+85*len(urls))","60+85*len(urls)+80*sum(t['site']=='US' for t in targets))\n        handed='HANDOFF' in r.stdout.splitlines()")
     s = change(s,"            close=cli(", "            if handed:\n                (folder/'check-tabs.txt').write_text(space)\n            else:\n                close=cli(")

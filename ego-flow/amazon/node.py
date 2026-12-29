@@ -1,6 +1,7 @@
 """Single-link review intake for the existing Liuxu two-node review workflow."""
 from pathlib import Path
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,8 +27,22 @@ def collect(ctx, i):
     url, = read(target)
     need(re.fullmatch(r"https://www\.amazon\.com/dp/[A-Z0-9]{10}",url),"请重新校验 ASIN")
     runner = Path(__file__).resolve().parent.parent/"ego-reviews/job.py"
+    env = os.environ.copy()
+    env.pop("EGO_REVIEW_RESUME_SPACE",None)
+    previous=state["nodes"][1].get("history",[])
+    if previous and re.fullmatch(r"n2-\d+",previous[-1]["version"]):
+        last=out.parent/previous[-1]["version"]/"result.json"
+        if last.is_file():
+            old=read(last)
+            folder=Path(old["path"]).resolve()
+            marker=folder/"check-tabs.txt"
+            if (folder.parent==(ctx["H"]/"live-product-data/reviews").resolve()
+                and old["items"][0]["source"]==url and not old["cards"]
+                and old["items"][0]["status"] in ("验证或访问限制","请在 Ego Lite 登录 Amazon 后再采集")
+                and marker.is_file()):
+                env["EGO_REVIEW_RESUME_SPACE"]=marker.read_text().strip()
     proc = subprocess.run([ctx["LP"],"-B","-X","utf8",runner,target],
-                          timeout=248,capture_output=True)
+                          timeout=248,capture_output=True,env=env)
     need(proc.returncode in (0,2) and proc.stdout.strip(), "评价程序未完成，请检查登录和 Ego Lite 状态。")
     summary = json.loads(proc.stdout.decode("utf8").strip().splitlines()[-1])
     source = Path(summary["path"]).resolve()
@@ -45,7 +60,7 @@ def collect(ctx, i):
     if not record["cards"] or record["texts"]<record["cards"]:
         msg+=" · "+product["status"]
     if not record["cleanup"]:
-        msg+=" · 请检查 Ego Lite 交接页"
+        msg+=" · 请在 Ego Lite 交接页完成验证并返回原商品页，再仅重跑第 2 步"
     msg+=" · 评价批次 "+source.name
     result(msg,files,proc.returncode!=0 or not record["cleanup"] or record["texts"]<record["cards"])
     return True
