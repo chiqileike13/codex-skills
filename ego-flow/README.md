@@ -1,5 +1,11 @@
 # 将 Ego Lite 采集和流序试片接到现有技能
 
+## Amazon 美国站增量
+
+在下方基础安装完成后，使用同一 Python 环境运行 `amazon/extend.py` 查看改动，运行 `amazon/extend.py --apply` 部署并生成独立回退点。入口为流序 #review 的商品链接框，单次一条，批量请用 job.py。保留原文件质检与美客多入口。工作台使用原节点子进程，不用重新启动工作台。使用前核对现有版本、备份和空闲状态。回退时先恢复增量，再按需恢复基础包。
+
+reader.js 按评价 ID 合并顶部正文和买家媒体，modal.js 从前台可访问的轮播弹窗补正文。extend.py 将二者接入原 reviews.mjs、capture.py、assets.py 和 job.py，更新原技能入口和工作台。node.py 部署为 buyer_node.py，执行单商品采集和文件回读。适配仅覆盖已测试的美国站详情页结构。TikTok Shop 仍受限。
+
 本目录是 Windows 本机的增量安装包。保留既有工具、模型和工作台，给五个已安装技能补充入口。操作示例见 [FLOW.md](FLOW.md)。安装器不启动服务、创建计划任务、登录、发信或发布。
 
 ## 原程序如何分工
