@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import zipfile
 
 
 def collect(ctx, i):
@@ -16,6 +17,25 @@ def collect(ctx, i):
     if not text or cfg.get("file"):
         return False
     need(state["flow"]=="review" and state["id"]==out.parent.name, "任务标识不一致")
+    batch=re.fullmatch(r"batch:([a-f0-9]{32})",text)
+    if batch:
+        folder=(ctx["H"]/"live-product-data/reviews"/batch[1]).resolve()
+        need(folder.parent==(ctx["H"]/"live-product-data/reviews").resolve() and
+             (folder/"result.json").is_file(),"本机未找到此评价批次")
+        data=read(folder/"result.json")
+        need(data["verified"] and data["cards"]>0 and Path(data["path"]).resolve()==folder,
+             "仅回读已验证且非空的本机批次")
+        if not i:
+            save(out/"origin.json",dict(batch=batch[1],sha=ctx["digest"](folder/"result.json")))
+            result("离线回读 · "+batch[1]+" · 不访问商品页",["origin.json"])
+            return True
+        origin=read(Path(ctx["prev"][0])/"origin.json")
+        need(origin==dict(batch=batch[1],sha=ctx["digest"](folder/"result.json")),"批次已变更")
+        with zipfile.ZipFile(folder/"reviews.zip") as z:
+            need(not z.testzip(),"ZIP 回读异常")
+            for name in ("reviews.csv","membership.csv","products.csv","media_links.csv"):
+                need(z.read(name)==(folder/name).read_bytes(),"归档表与本机表不符")
+        return export(ctx,folder,data,True)
     if not i:
         match = re.fullmatch(r"https://www\.amazon\.com/(?:[\w%+-]+/)?dp/([A-Za-z0-9]{10})/?(?:[?#][^\s]*)?",text)
         need(match, "请只填一条 https://www.amazon.com/dp/ 加十位 ASIN 的商品链接。文件质检请清空链接。")
@@ -51,16 +71,21 @@ def collect(ctx, i):
     record = read(source/"result.json")
     product, = record["items"]
     need(record["verified"] and product["source"] == url and product["site"]=="US", "评价或商品身份回读失败")
+    return export(ctx,source,record,False)
+
+
+def export(ctx,source,record,offline):
+    out,need,result=ctx["out"],ctx["need"],ctx["result"]
     files = ["reviews.csv","media_links.csv","membership.csv","products.csv","reviews.zip","result.json"]
     for name in files:
         shutil.copyfile(source/name,out/name)
         need(ctx["digest"](source/name)==ctx["digest"](out/name),"导出文件不一致")
-    msg = ("Amazon · {cards} 张评价卡 · {texts} 条正文 · {photo} 张图 · "
+    msg = ("离线回读 · " if offline else "Amazon 实采 · ")+("{cards} 张评价卡 · {texts} 条正文 · {photo} 张图 · "
            "{full} 个完整视频 · {failed} 个媒体失败").format(**record)
-    if not record["cards"] or record["texts"]<record["cards"]:
-        msg+=" · "+product["status"]
-    if not record["cleanup"]:
+    if not offline and (not record["cards"] or record["texts"]<record["cards"]):
+        msg+=" · "+record["items"][0]["status"]
+    if not offline and not record["cleanup"]:
         msg+=" · 请在 Ego Lite 交接页完成验证并返回原商品页，再仅重跑第 2 步"
     msg+=" · 评价批次 "+source.name
-    result(msg,files,proc.returncode!=0 or not record["cleanup"] or record["texts"]<record["cards"])
+    result(msg,files,bool(record["failed"] or not record.get("cleanup",True) or record["texts"]<record["cards"] or not record["cards"]))
     return True

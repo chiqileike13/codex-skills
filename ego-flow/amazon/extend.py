@@ -129,6 +129,7 @@ def documents():
     s=change(s, "review:{desc:'检查已有评论文件，标出缺少的字段、重复评论或异常评分。',label:'评论文件',hint:'使用 Ego 导出的 reviews.csv，或 Vibe Seller 格式的商品 JSON。',",
              "review:{desc:'用 Ego Lite 采集美国站买家正文、照片与完整视频，或检查已有评论文件。',label:'Amazon 商品链接或质检文件',placeholder:'https://www.amazon.com/dp/…',hint:'单次一条 Amazon US 详情链接，先在 Ego Lite 登录。上传 CSV 或 JSON 则仅做离线质检。',")
     s=change(s,"cat=h.flows","cat=h.flows;cat.review[0]='买家评价与质检'")
+    s=s.replace("上传 CSV 或 JSON 则仅做离线质检。","输入 batch: 加 32 位评价批次号可离线回读。上传 CSV 或 JSON 则仅做离线质检。")
     s=change(s,"if(update)data.config=c;", """if(flow==='review'&&update&&c.file&&c.text.trim())throw Error('请选择链接采集或文件质检其中一种。')
     if(update)data.config=c;""")
     s=change(s,"function nodes(){return job?.nodes||cat[flow][1].map(name=>({name,status:'waiting',files:[]}))}", """function nodes(){
@@ -138,6 +139,7 @@ def documents():
  return ns
 }""")
     s=s.replace("['Vibe Seller / 行级校验']","['买家媒体 / 行级校验']").replace("'Vibe Seller / 行级校验'","'买家媒体 / 行级校验'")
+    s=s.replace("['核对 ASIN','采集与解码'][i]", "['校验来源','采集或回读'][i]")
     html=html.replace('Amazon 美国站及美客多墨西哥、巴西站 ·','美客多墨西哥与巴西 ·').replace('Amazon 读取商品页顶部买家评价和买家媒体。','<a href="http://127.0.0.1:15693/#review">Amazon 美国站请点击这里，使用流序采集</a>。').replace('粘贴商品详情链接，Amazon 请先在 Ego Lite 登录','在此粘贴美客多商品链接')
     node=f.with_name('nodes.py')
     n=change(node.read_text('utf8'),"def tools(i):\n    import biz5", """def tools(i):
