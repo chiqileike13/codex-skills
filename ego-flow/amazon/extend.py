@@ -2,8 +2,6 @@
 from pathlib import Path
 import sys
 import argparse
-import subprocess
-import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -68,6 +66,9 @@ def reader(s):
 """
     marker = "// Amazon US customer reviews only."
     s = s[:a]+branch+s[b:]
+    s = change(s, 'await Promise.all(sites.map', 'let signIn=false\nawait Promise.all(sites.map')
+    s = change(s, "stop=!!row.block}", "stop=!!row.block;if(row.block&&site==='US')signIn=true}")
+    s = change(s, "console.log('DONE')", "if(signIn){await task.handOff();console.log('HANDOFF')}\nconsole.log('DONE')")
     if marker in s:
         s = s[:s.index(marker)]
     return s.rstrip()+"\n\n"+(HERE/"reader.js").read_text("utf8").rstrip()+"\n"+(HERE/"modal.js").read_text("utf8").rstrip()+"\n"
@@ -83,9 +84,16 @@ def job(s):
     return s
 
 
+def capture(s):
+    s = change(s,"    found={}","    found={}; handed=False")
+    s = change(s,"60+85*len(urls))","60+85*len(urls)+80*sum(t['site']=='US' for t in targets))\n        handed='HANDOFF' in r.stdout.splitlines()")
+    s = change(s,"            close=cli(", "            if handed:\n                (folder/'check-tabs.txt').write_text(space)\n            else:\n                close=cli(")
+    return change(s,"            if 'CLOSED' not in close.stdout", "            if not handed and 'CLOSED' not in close.stdout")
+
+
 def runtime():
     result = {}
-    for file, fn in [("assets.py",assets),("reviews.mjs",reader),("job.py",job)]:
+    for file, fn in [("assets.py",assets),("reviews.mjs",reader),("job.py",job),("capture.py",capture)]:
         p = ROOT/file
         value = fn(p.read_text("utf8"))
         if file.endswith(".py"):
