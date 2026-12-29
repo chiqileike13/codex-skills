@@ -116,6 +116,7 @@ def rollback(folder):
     for i, row in enumerate(json.loads((folder/"manifest.json").read_text("utf-8"))):
         p = Path(row["path"]).resolve()
         allowed = {ENGINE.resolve(), (BENCH/"photo-choices.json").resolve(), ENGINE.with_name("studio.js").resolve()}
+        allowed.update(ENGINE.with_name(n).resolve() for n in ("nodes.py","buyer_node.py"))
         allowed.update((ENGINE.parent.parent/"ego-reviews"/name).resolve() for name in
                        ("reviews.mjs","job.py","assets.py","panel.html","capture.py"))
         if p not in allowed and not p.is_relative_to(SKILLS.resolve()):

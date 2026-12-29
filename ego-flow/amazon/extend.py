@@ -115,7 +115,27 @@ def documents():
     html = change(html, "粘贴商品链接，不需要登录信息", "粘贴商品详情链接，Amazon 请先在 Ego Lite 登录")
     html = change(html, '<textarea id="links"', '<p>Amazon 读取商品页顶部买家评价和买家媒体。仅有媒体的卡片不计入正文。若提示登录或验证，请在 Ego Lite 完成后只重试缺项。TikTok Shop 尚未接入。</p>\n<textarea id="links"')
 
-    return {f:s.encode(), panel:html.encode()}
+    s=s.replace("['Amazon 美国站与美客多买家评价',15687]","['美客多批采',15687]").replace("['Amazon / 美客多评价与实拍',15687]","['Amazon 评价与实拍',15693,'#review'],['美客多评价',15687]").replace("['买家评价与实拍',15687]","['买家评价与实拍',15693,'#review']")
+    s=change(s, "review:{desc:'检查已有评论文件，标出缺少的字段、重复评论或异常评分。',label:'评论文件',hint:'使用 Ego 导出的 reviews.csv，或 Vibe Seller 格式的商品 JSON。',",
+             "review:{desc:'用 Ego Lite 采集美国站买家正文、照片与完整视频，或检查已有评论文件。',label:'Amazon 商品链接或质检文件',placeholder:'https://www.amazon.com/dp/…',hint:'单次一条 Amazon US 详情链接，先在 Ego Lite 登录。上传 CSV 或 JSON 则仅做离线质检。',")
+    s=change(s,"cat=h.flows","cat=h.flows;cat.review[0]='买家评价与质检'")
+    s=change(s,"    if(update)data.config=c;", """    if(flow==='review'&&update&&c.file&&c.text.trim())throw Error('请选择链接采集或文件质检其中一种。')
+    if(update)data.config=c;""")
+    s=change(s,"function nodes(){return job?.nodes||cat[flow][1].map(name=>({name,status:'waiting',files:[]}))}", """function nodes(){
+ const ns=job?.nodes||cat[flow][1].map(name=>({name,status:'waiting',files:[]}))
+ if(flow==='review'&&job?.config?.text?.trim()&&!job.config.file)
+  return ns.map((x,i)=>({...x,name:['核对 ASIN','采集与解码'][i]}))
+ return ns
+}""")
+    s=s.replace("['Vibe Seller / 行级校验']","['买家媒体 / 行级校验']").replace("'Vibe Seller / 行级校验'","'买家媒体 / 行级校验'")
+    html=html.replace('Amazon 美国站及美客多墨西哥、巴西站 ·','美客多墨西哥与巴西 ·').replace('Amazon 读取商品页顶部买家评价和买家媒体。','<a href="http://127.0.0.1:15693/#review">Amazon 美国站请点击这里，使用流序采集</a>。').replace('粘贴商品详情链接，Amazon 请先在 Ego Lite 登录','在此粘贴美客多商品链接')
+    node=f.with_name('nodes.py')
+    n=change(node.read_text('utf8'),"def tools(i):\n    import biz5", """def tools(i):
+    if cfg['flow']=='review' and not cfg.get('file'):
+        from buyer_node import collect
+        if collect(globals(),i):return
+    import biz5""")
+    return {f:s.encode(),panel:html.encode(),node:n.encode(),f.with_name("buyer_node.py"):(HERE/"node.py").read_bytes()}
 
 def skills():
     edits={}
