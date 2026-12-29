@@ -24,7 +24,8 @@ function amazonReviews(key) {
  for(const b of s.querySelectorAll('button[data-mediatype][data-reviewid][data-url]')){
    const d=b.dataset
    if(d.asin!==key||!idOK(d.reviewid)||!['IMAGE','VIDEO'].includes(d.mediatype))continue
-   const x=get(d.reviewid),time=b.innerText.match(/(\d+):(\d{2})\s*$/)
+   const x=get(d.reviewid)
+   const time=(b.querySelector('[class*=cr-video-thumbnail-duration]')?.textContent||b.innerText).match(/(\d+):(\d{2})\s*$/)
    x.rating=b.innerText.match(/([1-5]) out of 5/)?.[1]||''
    media(x,d.url,d.mediatype==='VIDEO',time?60*Number(time[1])+Number(time[2]):0)
  }
