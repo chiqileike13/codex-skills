@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import tempfile
 from hashlib import sha256
 from pathlib import Path
@@ -14,10 +15,21 @@ BENCH = Path.home() / ".codex/workflow-bench/flow-unified"
 ENGINE = Path("D:/codex/git/build/flow-unified/chain.py")
 BACKUPS = BENCH / "skill-backups"
 START, END = "<!-- ego-flow:begin -->", "<!-- ego-flow:end -->"
+TRIGGERS = {
+    "video-commerce": "也用于将 Ego Lite 商品与评价批次转为卖点、口播或流序实图成片。",
+    "video-local-production": "可验收流序商品配音试片、字幕和逐镜证据。",
+    "video-benchmark-kit": "可从美客多评价库按评价 ID 取回候选媒体。",
+    "mercado-libre": "支持 Ego Lite 墨巴采集和商品、评价、素材关联。",
+    "local-workflow-optimizer": "支持流序商品批次验证与增量续跑。",
+}
 
 
-def integrate(original, section):
+def integrate(original, section, trigger=""):
     text = original.decode("utf-8")
+    if trigger and trigger not in text:
+        text, count = re.subn(r"(?m)^(description: [^\r\n]+)", lambda m: m[1]+trigger, text, count=1)
+        if not count:
+            raise ValueError("缺少技能描述")
     if START in text or END in text:
         if text.count(START) != 1 or text.count(END) != 1 or text.index(START) > text.index(END):
             raise ValueError("请先核对技能文档的标记")
@@ -30,6 +42,9 @@ def integrate(original, section):
             raise ValueError("原技能缺少小节")
         head, tail = text.split(heading, 1)
         head, tail = head + "\n", "\n" + heading + tail
+    marker = re.search(r"(?m)^<!-- [^\r\n]+ -->\r?\n\Z", head)
+    if marker:
+        head, tail = head[:marker.start()], "\n\n" + marker[0] + tail.lstrip("\r\n")
     return (head + START + "\n" + section.strip() + "\n" + END + tail).encode()
 
 
@@ -39,11 +54,10 @@ def plan(only_engine=False, skills=SKILLS, engine=ENGINE):
         for name in ("flow.py", "FLOW.md"):
             folder = "scripts" if name.endswith(".py") else "references"
             edits[skills/"video-commerce"/folder/name] = (HERE/name).read_bytes()
-        for skill in ("video-commerce", "video-local-production", "mercado-libre",
-                      "local-workflow-optimizer", "video-benchmark-kit"):
+        for skill, trigger in TRIGGERS.items():
             md = skills/skill/"SKILL.md"
             section = (HERE/"sections"/(skill+".md")).read_text("utf-8")
-            edits[md] = integrate(md.read_bytes(), section)
+            edits[md] = integrate(md.read_bytes(), section, trigger)
     return edits
 
 

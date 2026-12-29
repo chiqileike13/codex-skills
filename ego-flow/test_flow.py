@@ -92,6 +92,13 @@ class Cases(unittest.TestCase):
             with self.assertRaises(ValueError):
                 flow.audit(key)
 
+    def test_keep_other_skill_blocks(self):
+        src = b"---\nname: demo\ndescription: demo\n---\n# Demo\n\n<!-- other -->\n## Tools\n"
+        out = install.integrate(src, "## Test", " add")
+        self.assertIn(b"<!-- other -->\n## Tools", out)
+        self.assertEqual(out, install.integrate(out, "## Test", " add"))
+        self.assertEqual(out.count(b"demo add"), 1)
+
     def test_partial_install_rollback(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
