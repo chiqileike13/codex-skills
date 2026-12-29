@@ -179,3 +179,102 @@ def draft(batch, rid):
                             texts=d["analysis"]["count"], flagged=d["claims"]["flagged_reviews"],
                             languages=d["copy"]["languages"], shots=len(d["copy"]["shots"])) for d in drafts])
 
+
+
+def shot_list(p, claims, copy, board, version):
+    lang = board["language"]
+    require(lang in copy["languages"] and board["fps"] == 30 and
+            len(board["shots"]) == len(copy["shots"]) > 0, "脚本和分镜数量或语种不符")
+    pictures = dict(zip(p["images"], zip(p["image_urls"], p["image_sha256"])))
+    evidence = {c["key"]: c for c in claims["claims"]}
+    result = []
+    cursor = 0
+    for i, (x, line) in enumerate(zip(board["shots"], copy["shots"]), 1):
+        require(cursor == x["frame"] < x["end"], "时间轴不连续")
+        cursor = x["end"]
+        require(x["claim"] == line["claim"] and x["voice"] == line[lang]["text"]
+                and x["head"] == line[lang]["head"] and x["focus"] == line["focus"],
+                "分镜与脚本不一致")
+        url, sha = pictures[x["file"]]
+        require(url == x["source"] and all(u in p["image_urls"] for u in x["other_photos"]),
+                "画面与来源不符")
+        result.append(dict(shot=i, sku=p["id"], variant=p.get("variant"), version=version,
+                           start=x["frame"]/30, end=x["end"]/30, opening=x["frame"] < 90,
+                           visual=x["file"], source=url, sha256=sha, other_photos=x["other_photos"],
+                           voice=x["voice"], caption=x["caption"], evidence=evidence[x["claim"]],
+                           usage="候选，待核实授权及实际使用"))
+    require(cursor == board["frames"], "镜头与总帧数不一致")
+    return result
+
+
+def audit(jid):
+    import audit_sell
+    require(re.fullmatch("[0-9a-f]{24}", jid), "成片批次号错误")
+    require(__debug__, "原验收器依赖断言，请关闭 Python -O")
+    folder = BENCH/"runs"/jid
+    state = read(folder, "state.json")
+    nodes = state["nodes"]
+    require(state["flow"] == "sell" and not state["busy"] and len(nodes) == 6 and
+            all(n["status"] in {"done","review"} for n in nodes), "等待六步完成，先处理失败或待更新节点")
+    with contextlib.redirect_stdout(io.StringIO()):
+        audit_sell.audit(jid)
+    images, comments, evidence, text, plan, out = [child(folder, n["version"]) for n in nodes]
+    p, a = read(images, "product.json"), read(comments, "reviews.json")
+    claims, copy = read(evidence, "claims.json"), read(text, "copy.json")
+    refs = {x["ref"] for x in a["rows"]}
+    require(len(refs) == a["count"] == claims["review_count"] and claims["url"] == p["permalink"]
+            and set(claims["flagged_reviews"]) <= refs, "商品和评价证据不一致")
+    for c in claims["claims"]:
+        if isinstance(c["source"], list):
+            require(c["source"] and set(c["source"]) <= refs, "卖点引用了未知评价")
+    langs = read(plan, "voices.json")["ok"]
+    require(langs and set(langs) <= {"zh","pt"}, "语种异常")
+    target = BENCH/"handoffs"/jid/out.name
+    outputs = {}
+    for lang in langs:
+        b = read(plan, f"board-{lang}.json")
+        require(b["language"] == lang, "配音语种不符")
+        shots = shot_list(p, claims, copy, b, text.name)
+        with wave.open(str(plan/f"voice-{lang}.wav")) as w:
+            require((w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) ==
+                    (48000, 1, 2, b["frames"]*1600), "配音与总帧数不一致")
+        srt = (out/f"subtitles-{lang}.srt").read_text("utf-8").strip().split("\n\n")
+        require(len(srt) == len(shots), "字幕条数错误")
+        for i, x in enumerate(b["shots"]):
+            timing = chain.smpte(x["frame"]) + " --> " + chain.smpte(x["end"]-1)
+            require(srt[i].splitlines() == [str(i+1), timing, x["caption"]], "字幕时间或正文不符")
+        media = business.check("media", out/f"case-{lang}.mp4")
+        require(not media["issues"] and media["size"] == [1080,1920] and media["fps"] == "30/1"
+                and abs(float(media["duration"])-b["frames"]/30) <= 1/30, "视频解码或格式异常")
+        outputs[lang] = shots
+    require(read(folder, "state.json")["revision"] == state["revision"], "验收期间任务已更新")
+    for lang, shots in outputs.items():
+        path = target/f"shots-{lang}.json"
+        save(path, shots)
+        require(not business.check("shots", path)["issues"], "原分镜校验未通过")
+    return dict(path=str(target), source=str(out), languages={k:len(v) for k,v in outputs.items()},
+                flagged=claims["flagged_reviews"], review=[i+1 for i,n in enumerate(nodes)
+                if n["status"] == "review"], missing_languages=sorted(set(copy["languages"])-set(langs)),
+                note="技术检查通过，仍需静音审首屏、核对商品与授权。未发布。")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    d = modes.add_parser("draft", help="Read verified retail and optional review batches offline")
+    d.add_argument("product_batch")
+    d.add_argument("--reviews")
+    modes.add_parser("audit", help="Check a completed sell run and export shots").add_argument("run")
+    args = parser.parse_args()
+    try:
+        result = draft(args.product_batch, args.reviews) if args.mode == "draft" else audit(args.run)
+    except Exception as e:
+        print(json.dumps(dict(error=type(e).__name__, reason=str(e)[:180] or "原验收器检测到异常"),
+                         ensure_ascii=False), file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 2 if any(result.get(k) for k in ("skipped","failed_media","missing_languages")) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
